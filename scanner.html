@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart School Bag Scanner</title>
+
+    <!-- AI Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="container">
+    <h1>Smart School Bag Scanner</h1>
+
+    <!-- Camera Section (same structure preserved) -->
+    <label>Camera Scan:</label>
+    <video id="video" autoplay muted></video>
+    <canvas id="canvas"></canvas>
+
+    <div class="action-buttons">
+        <button onclick="capture()" class="btn capture-btn">
+            📸 Capture Bag
+        </button>
+        <button onclick="scanBag()" class="btn scan-btn">
+            🔍 Scan Bag
+        </button>
+    </div>
+
+    <!-- Student details shown after scanning -->
+    <div class="student-info hidden" id="studentInfo">
+        <h3>📋 Student Scan Details</h3>
+        <p><strong>Name:</strong> <span id="sName"></span></p>
+        <p><strong>Class:</strong> <span id="sClass"></span></p>
+        <p><strong>Place:</strong> <span id="sPlace"></span></p>
+        <p><strong>Result:</strong> <span id="scanResultText"></span></p>
+    </div>
+
+    <div id="result"></div>
+</div>
+
+<script>
+/* Load stored student data */
+window.onload = () => {
+    document.getElementById("sName").innerText =
+        localStorage.getItem("studentName") || "N/A";
+    document.getElementById("sClass").innerText =
+        localStorage.getItem("studentClass") || "N/A";
+    document.getElementById("sPlace").innerText =
+        localStorage.getItem("studentPlace") || "N/A";
+};
+
+let model;
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const restrictedItems = ["knife", "scissors", "metal"];
+
+/* Camera access */
+navigator.mediaDevices.getUserMedia({ video: true })
+.then(stream => video.srcObject = stream);
+
+/* Load AI model */
+cocoSsd.load().then(m => {
+    model = m;
+    console.log("AI Model Loaded");
+});
+
+/* Alarm */
+function playalarm() {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioCtx.createOscillator();
+    oscillator.type = "square";
+    oscillator.frequency.setValueAtTime(900, audioCtx.currentTime);
+    oscillator.connect(audioCtx.destination);
+    oscillator.start();
+    setTimeout(() => oscillator.stop(), 1000);
+}
+
+/* Capture */
+function capture() {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+    alert("Bag image captured");
+}
+
+/* Scan Bag */
+async function scanBag() {
+
+    const name = localStorage.getItem("studentName") || "Unknown";
+
+    if (!model) {
+        alert("AI model loading, please wait...");
+        return;
+    }
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const predictions = await model.detect(canvas);
+
+    let detected = [];
+
+    predictions.forEach(p => {
+        if (restrictedItems.includes(p.class)) {
+            detected.push(p.class);
+        }
+    });
+
+    const resultText = detected.length > 0 ? "METAL DETECTED" : "SAFE";
+
+    /* Save to backend */
+    fetch("save_scan.php", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+            student: name,
+            items: detected.join(", "),
+            result: resultText
+        })
+    });
+
+    /* Show result */
+    const infoBox = document.getElementById("studentInfo");
+    const resultSpan = document.getElementById("scanResultText");
+
+    if (detected.length > 0) {
+        resultSpan.innerText =
+            "⚠ Dangerous object detected: " + detected.join(", ");
+        resultSpan.style.color = "red";
+        playalarm();
+    } else {
+        resultSpan.innerText = "✅ Safe – No restricted object found";
+        resultSpan.style.color = "green";
+    }
+
+    document.getElementById("result").innerHTML = resultSpan.innerText;
+
+    infoBox.classList.remove("hidden");
+    infoBox.scrollIntoView({ behavior: "smooth" });
+
+    /* Save result */
+    localStorage.setItem(
+        "scanResult",
+        detected.length > 0
+            ? "⚠ Dangerous object detected"
+            : "✅ Bag is safe"
+    );
+
+    /* Auto redirect */
+    setTimeout(() => {
+        window.location.href = "result.html";
+    }, 2000);
+}
+</script>
+
+</body>
+</html>

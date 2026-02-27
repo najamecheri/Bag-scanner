@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Scan Result</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="result-box">
+    <h2 id="finalResult"></h2>
+    <p>Redirecting to next scan...</p>
+</div>
+
+<script>
+    document.getElementById("finalResult").innerText =
+        localStorage.getItem("scanResult");
+
+    // Auto redirect after 4 seconds
+    setTimeout(() => {
+        window.location.href = "index.html";
+    }, 4000);
+</script>
+
+</body>
+</html>
